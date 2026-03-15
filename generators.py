@@ -621,23 +621,14 @@ def enhance_prompt_api(request):
             return jsonify({"success": False, "error": "No prompt provided"})
         # Request multiple options in a consistent format
         enhancement_prompt = f"Generate 3 enhanced versions of this prompt for an AI image generator in {style} style. Format your response EXACTLY as shown, with no other text:\n\nOption 1: [short title]\n[the enhanced prompt text here]\n\nOption 2: [short title]\n[the enhanced prompt text here]\n\nOption 3: [short title]\n[the enhanced prompt text here]\n\nOriginal prompt: {prompt}"
-        # Encode all special characters, including '/', to keep the prompt in a single path segment.
-        encoded_prompt = quote(enhancement_prompt, safe="")
-        # Build enhancement URL without referrer initially
-        enhancement_url = f"{API_CONFIG['TEXT_API']}{encoded_prompt}"
-
-        # Add referrer if not localhost or an IP address (API doesn't accept IPs as referrer)
-        host = request.host or API_CONFIG['REFERRER']
-        host_base = host.split(':')[0] if host else None
-        is_ip = bool(host_base and re.match(r"^\d{1,3}(?:\.\d{1,3}){3}$", host_base))
-        params = {}
-        if host_base and not is_ip and host_base not in {'localhost', '127.0.0.1', '0.0.0.0'}:
-            params['referrer'] = host_base
         
-        # Request is being made to enhancement API (URL redacted in logs)
+        # Use OpenAI-compatible endpoint instead of deprecated /text/ endpoint
+        enhancement_url = API_CONFIG['CHAT_COMPLETIONS_API']
         
         # Prepare headers with Bearer token if available, prefer incoming Authorization header
-        headers = {}
+        headers = {
+            'Content-Type': 'application/json',
+        }
         incoming_auth = None
         try:
             incoming_auth = request.headers.get('Authorization')
@@ -646,42 +637,55 @@ def enhance_prompt_api(request):
         if incoming_auth:
             headers['Authorization'] = incoming_auth
         
-        try:
-            response = requests.get(
-                enhancement_url,
-                headers=headers,
-                params=params if params else None,
-                timeout=API_CONFIG['TIMEOUT'],
-            )
-        except Timeout:
-            logger.debug("Timeout connecting to enhancement API")
-            return jsonify({"success": False, "error": "The AI enhancement service took too long to respond. Please try again."})
-        except ConnectionError as e:
-            logger.debug("Connection error: %s", str(e))
-            return jsonify({"success": False, "error": "Failed to connect to the enhancement service. Please check your internet connection."})
-        except RequestException as e:
-            logger.debug("Request error: %s", str(e))
-            return jsonify({"success": False, "error": f"Error communicating with enhancement service: {str(e)}"})
+        # Try available models in order of preference
+        model_attempts = ["openai", "openai-fast", "mistral", "qwen-coder"]
+        response = None
+        last_error = None
         
-        if response.status_code != 200:
-            logger.debug("API Error %s: %s", response.status_code, response.text)
-            # If forbidden, surface the API message clearly
-            if response.status_code == 403:
-                msg = _parse_api_error(response)
-                return jsonify({"success": False, "error": f"API Error 403: {msg}"})
-            # handle payment required (402) to display helpful message
-            if response.status_code == 402:
-                msg = _parse_api_error(response)
-                return jsonify({"success": False, "error": f"API Error 402: {msg}"})
-            return jsonify({"success": False, "error": f"Enhancement service returned error {response.status_code}. Please try again."})
+        for model_name in model_attempts:
+            try:
+                # Prepare request body for chat completions
+                payload = {
+                    "model": model_name,
+                    "messages": [
+                        {"role": "user", "content": enhancement_prompt}
+                    ],
+                    "temperature": 0.7,
+                    "max_tokens": 1000,
+                }
+                
+                response = requests.post(
+                    enhancement_url,
+                    headers=headers,
+                    json=payload,
+                    timeout=API_CONFIG['TIMEOUT'],
+                )
+                if response.status_code == 200:
+                    response_data = response.json()
+                    logger.debug("Enhancement API response from model %s: %s", model_name, response_data)
+                    
+                    # Check if we got valid content
+                    if response_data.get('choices'):
+                        enhanced_prompt = response_data.get('choices', [{}])[0].get('message', {}).get('content', '').strip()
+                        if enhanced_prompt:
+                            return jsonify({
+                                "success": True,
+                                "enhanced_prompt": enhanced_prompt
+                            })
+                    last_error = f"Empty response from {model_name}"
+                else:
+                    last_error = f"Model {model_name} returned {response.status_code}"
+                    logger.debug("Enhancement API error %s: %s", response.status_code, response.text)
+            except Exception as e:
+                last_error = f"Error with {model_name}: {str(e)}"
+                logger.debug("Error trying model %s: %s", model_name, str(e))
+                continue
         
-        # Return the full enhanced text for modal display
-        enhanced_prompt = response.text.strip()
+        # If all models failed, return error
+        if last_error:
+            return jsonify({"success": False, "error": f"All enhancement models failed: {last_error}. Please ensure your API key has text generation permissions."})
         
-        return jsonify({
-            "success": True,
-            "enhanced_prompt": enhanced_prompt
-        })
+        return jsonify({"success": False, "error": "Enhancement service unavailable. Please try again."})
     except Exception as e:
         logger.exception("Error enhancing prompt")
         return jsonify({"success": False, "error": f"Unexpected error: {str(e)}"})

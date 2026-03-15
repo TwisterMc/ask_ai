@@ -1278,7 +1278,14 @@ function showEnhancementModal(enhancedText, originalPrompt) {
 
   if (prompts.length > 0) {
     prompts.forEach((prompt, index) => {
-      const escapedText = escapeHtml(prompt.text);
+      // Strip surrounding quotes if present
+      let promptText = prompt.text;
+      if ((promptText.startsWith('"') && promptText.endsWith('"')) ||
+          (promptText.startsWith("'") && promptText.endsWith("'"))) {
+        promptText = promptText.slice(1, -1);
+      }
+      
+      const escapedText = escapeHtml(promptText);
       html += `
         <div class="border rounded-lg p-4 bg-gray-50 hover:bg-gray-100 transition-colors">
           <h4 class="font-semibold text-gray-700 mb-2">${escapeHtml(
@@ -1287,7 +1294,7 @@ function showEnhancementModal(enhancedText, originalPrompt) {
           <p class="text-gray-600 text-sm whitespace-pre-wrap mb-3">${escapedText}</p>
           <button
             class="use-prompt-btn w-full bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition-colors text-sm font-medium"
-            data-prompt="${escapedText}"
+            data-prompt-index="${index}"
           >
             Use This Prompt
           </button>
@@ -1303,21 +1310,36 @@ function showEnhancementModal(enhancedText, originalPrompt) {
         <p class="text-gray-600 text-sm whitespace-pre-wrap mb-3">${escapedText}</p>
         <button
           class="use-prompt-btn mt-3 w-full bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition-colors text-sm font-medium"
-          data-prompt="${escapedText}"
+          data-prompt-index="0"
         >
           Use This Text
         </button>
       </div>
     `;
+    // Add the full text as index 0
+    prompts.push({ title: "Enhanced Response", text: enhancedText });
   }
 
   content.innerHTML = html;
 
+  // Store prompts in modal for later retrieval
+  modal._enhancedPrompts = prompts;
+
   // Attach event listeners to all use buttons
   content.querySelectorAll(".use-prompt-btn").forEach((btn) => {
-    btn.addEventListener("click", function () {
-      const text = this.getAttribute("data-prompt");
-      usePrompt(text);
+    btn.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      const index = parseInt(this.getAttribute("data-prompt-index"), 10);
+      if (modal._enhancedPrompts && modal._enhancedPrompts[index]) {
+        let text = modal._enhancedPrompts[index].text;
+        // Strip surrounding quotes if present
+        if ((text.startsWith('"') && text.endsWith('"')) ||
+            (text.startsWith("'") && text.endsWith("'"))) {
+          text = text.slice(1, -1);
+        }
+        usePrompt(text);
+      }
     });
   });
 
