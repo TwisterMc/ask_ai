@@ -55,12 +55,6 @@ Create a `.env` file in the project root:
 touch .env
 ```
 
-You can add optional configuration like:
-
-```
-POLLINATIONS_REFERRER=yourdomain.com
-```
-
 **Note:** This app uses a strict BYOP (Bring Your Own Pollen) model. All users must provide their own API keys from [enter.pollinations.ai](https://enter.pollinations.ai) - there is no server-side fallback key for security reasons.
 
 ## Running the Application
@@ -108,19 +102,16 @@ deactivate
 
 1. Clone your repository on the hosting platform
 2. Create a virtual environment and install dependencies
-3. (Optional) Set environment variables:
-   - `POLLINATIONS_REFERRER`: (optional) Fallback referrer domain if auto-detection fails
-4. Configure your web app to use Flask
-5. Update the WSGI configuration to point to `app.py`
+3. Configure your web app to use Flask
+4. Update the WSGI configuration to point to `app.py`
 
 **How it works:**
 
 - **Required:** Users must provide their own API keys from [enter.pollinations.ai](https://enter.pollinations.ai)
 - API keys are stored in the browser's localStorage (never sent to the app server)
 - Keys are sent directly from the browser to Pollinations.AI for each request
-- The app automatically detects your domain from the request (e.g., `twistermc.pythonanywhere.com` or `localhost:5000`)
-- The domain is sent to the Pollinations API as the referrer
-- If auto-detection fails for some reason, it falls back to the `POLLINATIONS_REFERRER` environment variable (defaults to `localhost:5000`)
+- Model IDs are loaded dynamically from the Pollinations.AI catalog
+- Existing model aliases remain supported, but canonical `publisher/model` IDs are preferred
 
 **API Key Management (BYOP - Bring Your Own Pollen):**
 
@@ -182,6 +173,7 @@ Your API key is stored only in your browser's localStorage and is never sent to 
 - `POST /generate`: Generate an image from a prompt (powered by Pollinations.AI)
 - `POST /api/chat`: Chat with text models (powered by Pollinations.AI)
 - `POST /api/estimate_chat_price`: Estimate chat cost (best-effort)
+- `POST /api/estimate_price`: Estimate image cost (best-effort)
 - `POST /api/generate_password`: Generate a secure password (JSON: `{ "length": 20 }`)
 - `POST /api/validate_key`: Validate a Pollinations.AI API key (requires Authorization header)
 - `POST /api/check_balance`: Check pollen balance for an API key (requires Authorization header)
@@ -196,7 +188,6 @@ Your API key is stored only in your browser's localStorage and is never sent to 
 - `GET /gallery`: Private saved gallery (requires API key in your browser)
 - `GET /chat`: Chat interface
 - `GET /password`: Password generator interface
-- `GET /image`: Image generator interface
 
 ## Technical Features
 

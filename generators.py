@@ -98,7 +98,7 @@ def chat_api(request):
         if not message and not has_messages:
             return jsonify({"success": False, "error": "No message provided"})
 
-        model = data.get('model') or 'openai'
+        model = data.get('model') or 'openai/gpt-5.4-nano'
         temperature = data.get('temperature')
         max_tokens = data.get('max_tokens')
 
@@ -265,7 +265,7 @@ def check_balance_api(request):
     Requires Authorization header with Bearer token.
     """
     try:
-        balance_url = "https://gen.pollinations.ai/account/balance"
+        balance_url = API_CONFIG['BALANCE_API']
         headers = {}
         try:
             incoming_auth = request.headers.get('Authorization')
@@ -638,7 +638,12 @@ def enhance_prompt_api(request):
             headers['Authorization'] = incoming_auth
         
         # Try available models in order of preference
-        model_attempts = ["openai", "openai-fast", "mistral", "qwen-coder"]
+        model_attempts = [
+            "openai/gpt-5.4-nano",
+            "openai/gpt-5-nano",
+            "mistral/mistral-small-4",
+            "qwen/qwen3-coder-30b-a3b-instruct",
+        ]
         response = None
         last_error = None
         
@@ -699,9 +704,9 @@ def generate_image_api(request):
         if not prompt:
             return jsonify({"success": False, "error": "No prompt provided"})
         style = data.get("style", "photographic")
-        model = data.get("model", "flux")
+        model = data.get("model", API_CONFIG['DEFAULT_MODEL'])
         size = data.get("size", "1024x1024")
-        # new: read quality from client so we can forward it (gptimage only)
+        # Read quality from the client and forward it for models that support it.
         quality = data.get("quality", None)
         negative_prompt = data.get("negative_prompt", "")
         seed = data.get("seed", None)
@@ -723,8 +728,11 @@ def generate_image_api(request):
         
         # Model-specific size requirements
         MODEL_MIN_SIZES = {
-            'gptimage': {'min_width': 1024, 'min_height': 1024, 'allowed': ['1024x1024', '1024x1536', '1536x1024']},
-            'seedream': {'min_pixels': 921600},  # minimum 1024x900
+            'gptimage': {'allowed': ['1024x1024', '1024x1536', '1536x1024']},
+            'openai/gpt-image-1-mini': {'allowed': ['1024x1024', '1024x1536', '1536x1024']},
+            'gpt-image-large': {'allowed': ['1024x1024', '1024x1536', '1536x1024']},
+            'openai/gpt-image-1.5': {'allowed': ['1024x1024', '1024x1536', '1536x1024']},
+            'seedream': {'min_pixels': 921600},
             'seedream-pro': {'min_pixels': 921600},
         }
         
@@ -1227,7 +1235,7 @@ def estimate_price_api(request):
         if not request.is_json:
             return jsonify({"success": False, "error": "Request must be JSON"})
         data = request.get_json(silent=True) or {}
-        model = data.get('model') or 'openai'
+        model = data.get('model') or API_CONFIG['DEFAULT_MODEL']
         duration = data.get('duration', None)
         size = data.get('size', None)
         quality = data.get('quality', None)
@@ -1239,7 +1247,7 @@ def estimate_price_api(request):
         except Exception:
             dur_val = None
 
-        pricing = get_text_model_pricing(model, request)
+        pricing = get_model_pricing(model, request)
 
         # If the pricing call returned a forbidden marker, surface that error
         if isinstance(pricing, dict) and pricing.get('__api_forbidden'):
@@ -1277,7 +1285,7 @@ def estimate_chat_price_api(request):
         if not request.is_json:
             return jsonify({"success": False, "error": "Request must be JSON"})
         data = request.get_json(silent=True) or {}
-        model = data.get('model') or 'openai'
+        model = data.get('model') or 'openai/gpt-5.4-nano'
         max_tokens = data.get('max_tokens', None)
 
         try:

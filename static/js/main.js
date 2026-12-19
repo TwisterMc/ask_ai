@@ -74,7 +74,8 @@ function loadFormSettings() {
   if (!modelEl) return; // Not on main page
 
   // Always set values to ensure consistency, using saved settings or defaults
-  modelEl.value = settings.model || "gptimage";
+  modelEl.value =
+    settings.model || "openai/gpt-image-1-mini";
   document.getElementById("style").value = settings.style || "photographic";
   const baseResolutionEl = document.getElementById("baseResolution");
   const aspectRatioEl = document.getElementById("aspectRatio");
@@ -1280,11 +1281,13 @@ function showEnhancementModal(enhancedText, originalPrompt) {
     prompts.forEach((prompt, index) => {
       // Strip surrounding quotes if present
       let promptText = prompt.text;
-      if ((promptText.startsWith('"') && promptText.endsWith('"')) ||
-          (promptText.startsWith("'") && promptText.endsWith("'"))) {
+      if (
+        (promptText.startsWith('"') && promptText.endsWith('"')) ||
+        (promptText.startsWith("'") && promptText.endsWith("'"))
+      ) {
         promptText = promptText.slice(1, -1);
       }
-      
+
       const escapedText = escapeHtml(promptText);
       html += `
         <div class="border rounded-lg p-4 bg-gray-50 hover:bg-gray-100 transition-colors">
@@ -1334,8 +1337,10 @@ function showEnhancementModal(enhancedText, originalPrompt) {
       if (modal._enhancedPrompts && modal._enhancedPrompts[index]) {
         let text = modal._enhancedPrompts[index].text;
         // Strip surrounding quotes if present
-        if ((text.startsWith('"') && text.endsWith('"')) ||
-            (text.startsWith("'") && text.endsWith("'"))) {
+        if (
+          (text.startsWith('"') && text.endsWith('"')) ||
+          (text.startsWith("'") && text.endsWith("'"))
+        ) {
           text = text.slice(1, -1);
         }
         usePrompt(text);
